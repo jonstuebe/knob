@@ -1,75 +1,120 @@
+<p align="center">
+  <img src="Resources/icon-1024.png" width="128" alt="Display Volume icon">
+</p>
+
 # Display Volume
 
-A menu bar app that makes the keyboard volume keys control an external monitor's
-speakers over **DDC/CI**. It works when audio goes over DisplayPort, USB-C or
-Thunderbolt and macOS greys out the volume slider. Apple Silicon only.
+Your keyboard's volume keys, for your external monitor's speakers.
+
+When a Mac sends audio over DisplayPort, USB-C or Thunderbolt, macOS can't change
+the volume: the slider is greyed out and the volume keys do nothing. Display Volume
+fixes that. It sends the volume to the monitor over **DDC/CI**, the same control
+channel the monitor's own buttons use, and shows a macOS-style volume overlay.
+
+- Volume up, down and mute work as usual. Shift-Option with the volume keys gives quarter steps.
+- A Liquid Glass volume overlay in the macOS 26 style. It follows your Liquid Glass
+  setting (Clear or Tinted).
+- Picks the right monitor, even with two of the same model.
+- Leaves the keys alone for any other audio output, such as built-in speakers or AirPods.
+- Menu bar menu with a volume slider and mute for each monitor, and a switch to turn
+  DDC off for a monitor.
+- Small and does only volume. It doesn't poll the monitors: it talks to one only when
+  you press a key or open the menu.
+
+## Requirements
+
+- A Mac with Apple silicon (M1 or later). Intel Macs aren't supported.
+- macOS 14 Sonoma or later. The Liquid Glass overlay needs macOS 26; earlier
+  versions get a blurred one.
+- A monitor with built-in speakers or an audio-out jack that supports DDC/CI.
+  On many monitors you have to turn on DDC/CI in the monitor's own menu.
+
+DDC doesn't get through DisplayLink adapters or some docks and KVM switches.
+
+## Install
+
+1. Download `Display-Volume-<version>.zip` from the
+   [latest release](https://github.com/jonstuebe/display-volume/releases/latest).
+2. Unzip it and move **Display Volume** to your Applications folder.
+3. Open it. When macOS asks, allow it under **System Settings → Privacy & Security →
+   Accessibility**. It needs this to see the volume keys.
+4. Optional: turn on **Launch at Login** in its menu.
+
+The release is signed with a Developer ID and notarized by Apple.
 
 ## How it works
 
-1. **Volume keys:** a `CGEvent` tap watches `NX_SYSDEFINED` events (subtype 8)
-   for volume up, volume down and mute. It needs Accessibility permission. A key
-   is handled only when the default audio output is a display audio device whose
-   volume macOS can't set. Otherwise the key goes to macOS as usual.
-2. **Choosing the monitor:** a display audio device's CoreAudio UID starts with the
-   monitor's EDID UUID (`10AC1234-…-2A1F-…_00000010`). The app matches that
-   against the `EDID UUID` of each `IOMobileFramebufferShim` in the IORegistry,
-   so two monitors of the same model are told apart.
-3. **DDC:** each external port has a `DCPAVServiceProxy`. The private IOKit calls
-   `IOAVServiceCreateWithService`, `IOAVServiceWriteI2C` and `IOAVServiceReadI2C`
-   send MCCS commands to I2C address `0x37` over the DP AUX channel.
+1. **Volume keys:** a `CGEvent` tap watches the system-defined key events for volume
+   up, down and mute. It acts only when the default audio output is a monitor whose
+   volume macOS can't set. Every other key, and every other output, is left to macOS.
+2. **Finding the monitor:** a display's CoreAudio device UID starts with the monitor's
+   EDID UUID (for example `10AC1234-…-2A1F-…_00000010`). The app matches it against
+   the `EDID UUID` of each display framebuffer in the IORegistry, which tells two
+   identical monitors apart.
+3. **DDC:** each external display port has a `DCPAVServiceProxy` in the IORegistry.
+   The private IOKit functions `IOAVServiceWriteI2C` and `IOAVServiceReadI2C` send
+   MCCS commands to I²C address `0x37` over the DisplayPort AUX channel.
    VCP `0x62` is speaker volume. Mute sets the volume to 0 and restores it later,
-   because many monitors ignore MCCS mute (`0x8D`).
-4. **Overlay:** a third-party app can't show the real macOS 26 volume overlay.
-   `OSDManager` requests reach `com.apple.SystemBanner` and are ignored. So the
-   app draws a copy that matches the real window's size (352 × 149 pt), level
-   (2005) and position (top-right of the screen with the active menu bar). It uses
-   the system's Liquid Glass (`NSGlassEffectView`) and a real `NSSlider`.
-   `DisplayVolume preview-hud 0.5` shows it for 3 seconds. Shift-Option with the
-   volume keys changes the volume in quarter steps, like macOS.
+   because many monitors ignore the MCCS mute code (`0x8D`).
+4. **Overlay:** macOS 26 doesn't let other apps show the system volume overlay,
+   so Display Volume draws a copy. It has the same size and position as the system
+   one and uses `NSGlassEffectView`.
 
-## Build and run
+### Private APIs
+
+DDC on Apple silicon needs private IOKit functions. That means Display Volume can't be
+in the Mac App Store, and a future macOS update could break it. MonitorControl,
+BetterDisplay and m1ddc depend on the same functions.
+
+## Build from source
+
+You need Xcode 26 or later (the macOS 26 SDK).
 
 ```sh
+git clone https://github.com/jonstuebe/display-volume.git
+cd display-volume
 ./build.sh            # builds "build/Display Volume.app"
 ./build.sh install    # also copies it to ~/Applications and opens it
 ```
 
-The first time it runs, allow it in **System Settings → Privacy & Security →
-Accessibility**. The build signs with your Apple Development identity, so the
-permission stays across rebuilds. With an ad-hoc signature you'd have to allow it
-again after every build.
+`build.sh` signs with `$SIGN_IDENTITY` if it's set, otherwise with your first
+"Apple Development" identity, otherwise ad-hoc. macOS ties the Accessibility
+permission to the signature, and an ad-hoc signature changes on every build, so with
+ad-hoc signing you'd have to allow it again after each rebuild.
 
-## Menu
+`scripts/release.sh` makes a signed, notarized zip. See the comments at the top of it.
 
-- One section per monitor, with a volume slider, Mute and **Control over DDC**.
-  When DDC control is off, the app sends nothing to that monitor.
-- **Volume Keys Control Display Audio:** turns the key handling on or off.
-- **Launch at Login**, **Rescan Displays** (also runs on its own after a display
-  change or wake), **Quit**.
+### Command line
 
-Opening the menu reads each enabled monitor's volume once, so the sliders show
-changes made on the monitor's own menu.
-
-## Command line
+The app binary also works as a small DDC tool:
 
 ```sh
 B="build/Display Volume.app/Contents/MacOS/DisplayVolume"
-"$B" list                    # monitors and the audio output; no DDC traffic
-"$B" get ABC123456789        # read the volume (index, serial or dispextN)
-"$B" set ABC123456789 40     # set the volume
+"$B" list                    # monitors and the audio output; sends nothing to the monitors
+"$B" get 0                   # read the volume (index from list, serial or dispextN)
+"$B" set 0 40                # set the volume
+"$B" preview-hud 0.5         # show the overlay for 3 seconds
 ```
 
-## Logging
+### Logging
 
-Every DDC read and write is logged, so you can line them up with monitor events:
+Every DDC read and write is logged:
 
 ```sh
 /usr/bin/log show --last 1h --predicate 'subsystem == "com.jonstuebe.displayvolume"'
 ```
 
-## Notes
+## Using it with other display apps
 
-- Turn on DDC/CI in the monitor's own menu.
-- DDC doesn't get through DisplayLink adapters or some docks and KVMs.
-- If BetterDisplay or MonitorControl also handles the volume keys, turn that off
-  in one of them, so the keys aren't handled twice.
+If BetterDisplay, MonitorControl or Lunar also handles the volume keys, turn that off in
+one of them, so a key press doesn't change the volume twice.
+
+## Credits
+
+The DDC/CI message format and the `IOAVService` approach on Apple silicon come from
+the work of [m1ddc](https://github.com/waydabber/m1ddc) and
+[MonitorControl](https://github.com/MonitorControl/MonitorControl).
+
+## License
+
+[MIT](LICENSE)
