@@ -1,0 +1,96 @@
+import AppKit
+
+/// Command-line mode for testing without the menu bar app.
+///   DisplayVolume list               displays and audio output (no DDC traffic)
+///   DisplayVolume get <display>      read the volume over DDC
+///   DisplayVolume set <display> <n>  set the volume over DDC
+/// <display> is an index from `list`, a serial number or a port name (dispext0).
+enum CLI {
+    static let commands: Set = ["list", "get", "set"]
+
+    static func run(_ args: [String]) -> Int32 {
+        let displays = DisplayFinder.find()
+        switch (args.first, args.count) {
+        case ("list", 1):
+            for (index, display) in displays.enumerated() {
+                print("\(index)  \(display.port)  \(display.title)  EDID \(display.edidUUID ?? "-")")
+            }
+            if displays.isEmpty { print("No external displays with a DDC channel found.") }
+            if let output = AudioOutput.current() {
+                let match = displays.first { $0.edidUUID == output.edidUUID }
+                print("""
+
+                Audio output: \(output.name)
+                  UID \(output.uid)
+                  display audio: \(output.isDisplayAudio), macOS can set its volume: \(output.hasVolumeControl)
+                  plays through: \(match?.title ?? "-")
+                """)
+            }
+            return 0
+
+        case ("get", 2):
+            guard let display = pick(args[1], from: displays) else { return fail("No display matches \(args[1]).") }
+            guard let result = display.channel.read(.volume) else { return fail("DDC read failed for \(display.title).") }
+            print("\(display.title): volume \(result.current) of \(result.max)")
+            return 0
+
+        case ("set", 3):
+            guard let display = pick(args[1], from: displays) else { return fail("No display matches \(args[1]).") }
+            guard let value = UInt16(args[2]) else { return fail("Volume must be a number, 0 to the display's maximum (usually 100).") }
+            guard display.channel.write(.volume, value: value) else { return fail("DDC write failed for \(display.title).") }
+            print("\(display.title): volume set to \(value)")
+            return 0
+
+        default:
+            return fail("Usage: DisplayVolume list | get <display> | set <display> <volume>")
+        }
+    }
+
+    private static func pick(_ query: String, from displays: [ExternalDisplay]) -> ExternalDisplay? {
+        if let index = Int(query), displays.indices.contains(index) { return displays[index] }
+        return displays.first {
+            $0.serial?.caseInsensitiveCompare(query) == .orderedSame || $0.port == query
+        }
+    }
+
+    private static func fail(_ message: String) -> Int32 {
+        FileHandle.standardError.write(Data((message + "\n").utf8))
+        return 1
+    }
+}
+
+let arguments = Array(CommandLine.arguments.dropFirst())
+if let command = arguments.first, CLI.commands.contains(command) {
+    exit(CLI.run(arguments))
+}
+
+let app = NSApplication.shared
+
+// Developer aid: `DisplayVolume preview-hud [fraction]` shows the overlay for 3 s.
+if arguments.first == "preview-hud" {
+    app.setActivationPolicy(.accessory)
+    let hud = VolumeHUD()
+    hud.show(fraction: arguments.count > 1 ? Double(arguments[1]) ?? 0.4 : 0.4, muted: false, title: "External Display")
+    RunLoop.main.run(until: Date().addingTimeInterval(3))
+    exit(0)
+}
+
+// Developer aid: `DisplayVolume preview-menubar [seconds]` adds every menu bar icon design
+// to the menu bar side by side, in MenuBarIcon order (right to left), then quits.
+if arguments.first == "preview-menubar" {
+    app.setActivationPolicy(.accessory)
+    let items = MenuBarIcon.allCases.map { icon -> NSStatusItem in
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        item.button?.image = icon.image()
+        item.button?.toolTip = icon.title
+        return item
+    }
+    RunLoop.main.run(until: Date().addingTimeInterval(arguments.count > 1 ? Double(arguments[1]) ?? 8 : 8))
+    _ = items
+    exit(0)
+}
+
+let delegate = AppDelegate()
+app.delegate = delegate
+app.setActivationPolicy(.accessory)
+app.run()
