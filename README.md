@@ -64,7 +64,7 @@ B="build/Display Volume.app/Contents/MacOS/DisplayVolume"
 Every DDC read and write is logged, so you can line them up with monitor events:
 
 ```sh
-/usr/bin/log show --last 1h --predicate 'subsystem == "com.local.display-volume"'
+/usr/bin/log show --last 1h --predicate 'subsystem == "com.jonstuebe.displayvolume"'
 ```
 
 ## Notes

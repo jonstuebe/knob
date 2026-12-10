@@ -8,7 +8,7 @@ final class VolumeController {
     /// Called on the main thread when a display's state changes.
     var onChange: ((ExternalDisplay) -> Void)?
 
-    private let queue = DispatchQueue(label: "com.local.display-volume.ddc", qos: .userInitiated)
+    private let queue = DispatchQueue(label: "com.jonstuebe.displayvolume.ddc", qos: .userInitiated)
     private let lock = NSLock()
     private var pendingWrites: [String: UInt16] = [:]
     private var readsInFlight: [String: [(Bool) -> Void]] = [:]
