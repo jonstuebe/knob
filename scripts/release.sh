@@ -30,7 +30,7 @@ mkdir -p dist
 ZIP="dist/Display-Volume-$VERSION.zip"
 rm -f "$ZIP"
 
-echo "Notarizing $VERSION…"
+echo "Notarizing ${VERSION}…"
 ditto -c -k --keepParent "$APP" "$ZIP"
 xcrun notarytool submit "$ZIP" --keychain-profile "$NOTARY_PROFILE" --wait
 xcrun stapler staple "$APP"
