@@ -21,7 +21,10 @@ cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 
 IDENTITY="${SIGN_IDENTITY:-$(security find-identity -v -p codesigning | sed -nE 's/.*"(Apple Development[^"]*)".*/\1/p' | head -1)}"
 IDENTITY="${IDENTITY:--}"
-codesign --force --options runtime --sign "$IDENTITY" "$APP"
+# A secure timestamp is required for notarization; ad-hoc signatures can't have one.
+TIMESTAMP=--timestamp
+[[ "$IDENTITY" == "-" ]] && TIMESTAMP=--timestamp=none
+codesign --force --options runtime $TIMESTAMP --sign "$IDENTITY" "$APP"
 echo "Built $APP (signed: $IDENTITY)"
 
 if [[ "${1:-}" == "install" ]]; then
