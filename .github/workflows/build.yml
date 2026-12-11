@@ -19,8 +19,8 @@ jobs:
         run: SIGN_IDENTITY=- ./build.sh
       - name: Check the bundle
         run: |
-          APP="build/Display Volume.app"
-          test -x "$APP/Contents/MacOS/DisplayVolume"
+          APP="build/Knob.app"
+          test -x "$APP/Contents/MacOS/Knob"
           test -f "$APP/Contents/Resources/AppIcon.icns"
           plutil -lint "$APP/Contents/Info.plist"
           codesign --verify --strict --verbose=2 "$APP"

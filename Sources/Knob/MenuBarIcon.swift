@@ -23,7 +23,7 @@ enum MenuBarIcon: String, CaseIterable {
 
     func image() -> NSImage {
         if self == .speaker {
-            let image = NSImage(systemSymbolName: "speaker.wave.2.fill", accessibilityDescription: "Display Volume")!
+            let image = NSImage(systemSymbolName: "speaker.wave.2.fill", accessibilityDescription: "Knob")!
             image.isTemplate = true
             return image
         }
@@ -39,7 +39,7 @@ enum MenuBarIcon: String, CaseIterable {
             return true
         }
         image.isTemplate = true
-        image.accessibilityDescription = "Display Volume"
+        image.accessibilityDescription = "Knob"
         return image
     }
 

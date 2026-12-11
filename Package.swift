@@ -2,15 +2,15 @@
 import PackageDescription
 
 let package = Package(
-    name: "DisplayVolume",
+    name: "Knob",
     platforms: [.macOS(.v14)],
     targets: [
         // Declarations for the private IOAVService I2C functions in IOKit.
         .target(name: "CIOAV", path: "Sources/CIOAV"),
         .executableTarget(
-            name: "DisplayVolume",
+            name: "Knob",
             dependencies: ["CIOAV"],
-            path: "Sources/DisplayVolume",
+            path: "Sources/Knob",
             linkerSettings: [
                 .linkedFramework("IOKit"),
                 .linkedFramework("CoreAudio"),

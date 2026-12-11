@@ -1,5 +1,5 @@
 #!/bin/bash
-# Makes a signed, notarized, stapled release zip: dist/Display-Volume-<version>.zip
+# Makes a signed, notarized, stapled release zip: dist/Knob-<version>.zip
 #
 # Needs:
 #   - a "Developer ID Application" certificate in your keychain
@@ -10,7 +10,7 @@
 #     (or set NOTARY_PROFILE to another saved profile name)
 #
 # Then publish with:
-#   gh release create v<version> dist/Display-Volume-<version>.zip --title "Display Volume <version>"
+#   gh release create v<version> dist/Knob-<version>.zip --title "Knob <version>"
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -23,11 +23,11 @@ if [[ -z "$SIGN_IDENTITY" ]]; then
 fi
 
 ./build.sh
-APP="build/Display Volume.app"
+APP="build/Knob.app"
 codesign --verify --strict --verbose=2 "$APP"
 
 mkdir -p dist
-ZIP="dist/Display-Volume-$VERSION.zip"
+ZIP="dist/Knob-$VERSION.zip"
 rm -f "$ZIP"
 
 echo "Notarizing ${VERSION}…"

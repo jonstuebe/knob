@@ -1,9 +1,9 @@
 import AppKit
 
 /// Command-line mode for testing without the menu bar app.
-///   DisplayVolume list               displays and audio output (no DDC traffic)
-///   DisplayVolume get <display>      read the volume over DDC
-///   DisplayVolume set <display> <n>  set the volume over DDC
+///   Knob list               displays and audio output (no DDC traffic)
+///   Knob get <display>      read the volume over DDC
+///   Knob set <display> <n>  set the volume over DDC
 /// <display> is an index from `list`, a serial number or a port name (dispext0).
 enum CLI {
     static let commands: Set = ["list", "get", "set"]
@@ -42,7 +42,7 @@ enum CLI {
             return 0
 
         default:
-            return fail("Usage: DisplayVolume list | get <display> | set <display> <volume>")
+            return fail("Usage: Knob list | get <display> | set <display> <volume>")
         }
     }
 
@@ -66,7 +66,7 @@ if let command = arguments.first, CLI.commands.contains(command) {
 
 let app = NSApplication.shared
 
-// Developer aid: `DisplayVolume preview-hud [fraction]` shows the overlay for 3 s.
+// Developer aid: `Knob preview-hud [fraction]` shows the overlay for 3 s.
 if arguments.first == "preview-hud" {
     app.setActivationPolicy(.accessory)
     let hud = VolumeHUD()
@@ -75,7 +75,7 @@ if arguments.first == "preview-hud" {
     exit(0)
 }
 
-// Developer aid: `DisplayVolume preview-menubar [seconds]` adds every menu bar icon design
+// Developer aid: `Knob preview-menubar [seconds]` adds every menu bar icon design
 // to the menu bar side by side, in MenuBarIcon order (right to left), then quits.
 if arguments.first == "preview-menubar" {
     app.setActivationPolicy(.accessory)

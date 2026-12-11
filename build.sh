@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds build/Display Volume.app.  ./build.sh install  also copies it to ~/Applications.
+# Builds build/Knob.app.  ./build.sh install  also copies it to ~/Applications.
 #
 # Signing: uses $SIGN_IDENTITY if set, otherwise the first "Apple Development"
 # identity, otherwise ad-hoc. Use a real identity: macOS ties the Accessibility
@@ -9,12 +9,12 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 swift build -c release
-BIN="$(swift build -c release --show-bin-path)/DisplayVolume"
+BIN="$(swift build -c release --show-bin-path)/Knob"
 
-APP="build/Display Volume.app"
+APP="build/Knob.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS"
-cp "$BIN" "$APP/Contents/MacOS/DisplayVolume"
+cp "$BIN" "$APP/Contents/MacOS/Knob"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 mkdir -p "$APP/Contents/Resources"
 cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
@@ -29,9 +29,9 @@ echo "Built $APP (signed: $IDENTITY)"
 
 if [[ "${1:-}" == "install" ]]; then
   mkdir -p ~/Applications
-  pkill -x DisplayVolume 2>/dev/null || true
-  rm -rf ~/Applications/"Display Volume.app"
+  pkill -x Knob 2>/dev/null || true
+  rm -rf ~/Applications/"Knob.app"
   cp -R "$APP" ~/Applications/
-  echo "Installed to ~/Applications/Display Volume.app"
-  open ~/Applications/"Display Volume.app"
+  echo "Installed to ~/Applications/Knob.app"
+  open ~/Applications/"Knob.app"
 fi

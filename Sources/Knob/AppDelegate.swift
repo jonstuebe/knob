@@ -159,7 +159,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         rescan.target = self
         menu.addItem(rescan)
         menu.addItem(.separator())
-        menu.addItem(NSMenuItem(title: "Quit Display Volume", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+        menu.addItem(NSMenuItem(title: "Quit Knob", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
     }
 
     private func sliderItem(for display: ExternalDisplay) -> NSMenuItem {
