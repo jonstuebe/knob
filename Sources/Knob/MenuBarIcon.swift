@@ -3,6 +3,8 @@ import AppKit
 /// Menu bar icon designs. Each is a template image, so macOS tints it for light
 /// and dark menu bars like the system icons.
 enum MenuBarIcon: String, CaseIterable {
+    /// The app icon in small: a dial ring with a pointer. The one the app uses.
+    case dial
     /// The SF Symbol speaker the app used first.
     case speaker
     /// The app icon in small: a monitor with rising level bars on its screen.
@@ -14,6 +16,7 @@ enum MenuBarIcon: String, CaseIterable {
 
     var title: String {
         switch self {
+        case .dial: "Dial"
         case .speaker: "Speaker"
         case .monitorLevels: "Monitor + levels"
         case .monitorWaves: "Monitor + waves"
@@ -31,6 +34,7 @@ enum MenuBarIcon: String, CaseIterable {
             NSColor.black.setFill()
             NSColor.black.setStroke()
             switch self {
+            case .dial: Self.drawDial()
             case .monitorLevels: Self.drawMonitorLevels()
             case .monitorWaves: Self.drawMonitorWaves()
             case .levelBars: Self.drawLevelBars()
@@ -46,6 +50,21 @@ enum MenuBarIcon: String, CaseIterable {
     private static func stand(centerX x: CGFloat, top: CGFloat) {
         NSBezierPath(rect: NSRect(x: x - 0.75, y: top - 2.5, width: 1.5, height: 2.5)).fill()
         NSBezierPath(roundedRect: NSRect(x: x - 3.5, y: top - 3.5, width: 7, height: 1.5), xRadius: 0.75, yRadius: 0.75).fill()
+    }
+
+    /// A ring with a pointer at 62 % of a 270° sweep, matching the app icon.
+    private static func drawDial() {
+        let c = NSPoint(x: 9, y: 9)
+        let ring = NSBezierPath(ovalIn: NSRect(x: 2.2, y: 2.2, width: 13.6, height: 13.6))
+        ring.lineWidth = 1.7
+        ring.stroke()
+        let angle = (225 - 270 * 0.62) * CGFloat.pi / 180
+        let pointer = NSBezierPath()
+        pointer.move(to: NSPoint(x: c.x + 1.2 * cos(angle), y: c.y + 1.2 * sin(angle)))
+        pointer.line(to: NSPoint(x: c.x + 4.6 * cos(angle), y: c.y + 4.6 * sin(angle)))
+        pointer.lineWidth = 1.9
+        pointer.lineCapStyle = .round
+        pointer.stroke()
     }
 
     /// A filled monitor with the level bars cut out of its screen.

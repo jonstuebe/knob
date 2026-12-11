@@ -18,7 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        statusItem.button?.image = MenuBarIcon.monitorLevels.image()
+        statusItem.button?.image = MenuBarIcon.dial.image()
         let menu = NSMenu()
         menu.delegate = self
         statusItem.menu = menu

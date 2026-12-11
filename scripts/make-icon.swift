@@ -31,38 +31,38 @@ func render(_ name: String, _ draw: (NSRect) -> Void) {
     try! rep.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: name))
 }
 
-func monitor(_ screen: NSRect, color col: NSColor, line: CGFloat, filled: Bool) {
-    let body = NSBezierPath(roundedRect: screen, xRadius: 34, yRadius: 34)
-    col.setStroke(); col.setFill()
-    if filled { body.fill() } else { body.lineWidth = line; body.stroke() }
-    // Stand
-    let neck = NSBezierPath(roundedRect: NSRect(x: screen.midX - 34, y: screen.minY - 86, width: 68, height: 90), xRadius: 8, yRadius: 8)
-    neck.fill()
-    let foot = NSBezierPath(roundedRect: NSRect(x: screen.midX - 130, y: screen.minY - 104, width: 260, height: 28), xRadius: 14, yRadius: 14)
-    foot.fill()
+/// Point on a circle; angle in degrees, 0 = right, counter-clockwise.
+func pt(_ c: NSPoint, _ r: CGFloat, _ deg: CGFloat) -> NSPoint {
+    NSPoint(x: c.x + r * cos(deg * .pi / 180), y: c.y + r * sin(deg * .pi / 180))
 }
 
-// Display levels: teal tile, filled white monitor, volume bars on its screen.
-// The monitor plus its stand is centred in the tile, both ways.
-let screenSize = NSSize(width: 544, height: 390)
-let standDepth: CGFloat = 104          // from the screen's bottom edge to the bottom of the foot
-let groupHeight = screenSize.height + standDepth
+// Dial: a silver hi-fi knob on a dark tile, with a tick ring lit orange up to the pointer.
+// The sweep is 270°, from lower left (225°) clockwise to lower right (-45°).
+let level: CGFloat = 0.62
+let accent = color(0xFF9F43)
 
 render(CommandLine.arguments[1]) { r in
-    NSGradient(colors: [color(0x2DD4BF), color(0x0E7490)])!.draw(in: r, angle: -90)
-    let screen = NSRect(x: r.midX - screenSize.width / 2,
-                        y: r.midY - groupHeight / 2 + standDepth,
-                        width: screenSize.width, height: screenSize.height)
-    monitor(screen, color: .white, line: 0, filled: true)
+    NSGradient(colors: [color(0x2A2D34), color(0x0F1115)])!.draw(in: r, angle: -90)
+    let c = NSPoint(x: r.midX, y: r.midY - 6)
 
-    // Bars: centred in the screen both ways, rising left to right.
-    let bars = 7, gap: CGFloat = 26
-    let area = NSRect(x: screen.midX - 192, y: screen.midY - 125, width: 384, height: 250)
-    let w = (area.width - gap * CGFloat(bars - 1)) / CGFloat(bars)
-    for i in 0..<bars {
-        let h = area.height * (0.22 + 0.78 * CGFloat(i) / CGFloat(bars - 1))
-        (i < 5 ? color(0x0E7490) : color(0x0E7490, 0.25)).setFill()
-        NSBezierPath(roundedRect: NSRect(x: area.minX + CGFloat(i) * (w + gap), y: area.minY, width: w, height: h),
-                     xRadius: w / 2.4, yRadius: w / 2.4).fill()
+    let count = 21
+    for i in 0..<count {
+        let f = CGFloat(i) / CGFloat(count - 1)
+        let a = 225 - 270 * f
+        let tick = NSBezierPath(); tick.move(to: pt(c, 300, a)); tick.line(to: pt(c, 340, a))
+        tick.lineWidth = 14; tick.lineCapStyle = .round
+        (f <= level + 0.001 ? accent : NSColor.white.withAlphaComponent(0.22)).setStroke(); tick.stroke()
     }
+
+    // Knob: an outer skirt with a drop shadow, then a lighter face.
+    NSGraphicsContext.saveGraphicsState()
+    let shadow = NSShadow(); shadow.shadowBlurRadius = 40; shadow.shadowOffset = NSSize(width: 0, height: -22); shadow.shadowColor = .black.withAlphaComponent(0.6)
+    shadow.set()
+    NSGradient(colors: [color(0xE9ECEF), color(0xA7ADB5)])!.draw(in: NSBezierPath(ovalIn: NSRect(x: c.x - 235, y: c.y - 235, width: 470, height: 470)), angle: -90)
+    NSGraphicsContext.restoreGraphicsState()
+    NSGradient(colors: [color(0xC9CED4), color(0xF4F6F8)])!.draw(in: NSBezierPath(ovalIn: NSRect(x: c.x - 200, y: c.y - 200, width: 400, height: 400)), angle: -90)
+
+    let a = 225 - 270 * level
+    let pointer = NSBezierPath(); pointer.move(to: pt(c, 70, a)); pointer.line(to: pt(c, 175, a))
+    pointer.lineWidth = 34; pointer.lineCapStyle = .round; accent.setStroke(); pointer.stroke()
 }
