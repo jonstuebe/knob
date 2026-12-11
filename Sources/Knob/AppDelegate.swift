@@ -8,6 +8,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var statusItem: NSStatusItem!
     private var keyTap: MediaKeyTap!
     private var sliders: [String: NSSlider] = [:]
+    private var inputMenus: [InputMenu] = []
     private var permissionTimer: Timer?
     private var rescanWork: DispatchWorkItem?
 
@@ -103,6 +104,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
         sliders.removeAll()
+        inputMenus.removeAll()
 
         let playing = AudioOutput.current().map(displays(playing:)) ?? []
 
@@ -124,6 +126,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 mute.representedObject = display
                 mute.state = display.isMuted ? .on : .off
                 menu.addItem(mute)
+
+                let inputs = InputMenu(display: display, controller: controller)
+                inputMenus.append(inputs)
+                let input = NSMenuItem(title: "Input", action: nil, keyEquivalent: "")
+                input.submenu = inputs.menu
+                menu.addItem(input)
 
                 // Read the volume again in case it was changed on the monitor's own menu.
                 controller.refresh(display)

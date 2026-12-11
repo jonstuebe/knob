@@ -15,6 +15,7 @@ final class VolumeController {
 
     private let defaults = UserDefaults.standard
     private let disabledKey = "disabledDisplays"
+    private let inputsKey = "inputSources"
 
     // MARK: Displays
 
@@ -106,6 +107,44 @@ final class VolumeController {
             }
             completion?()
         }
+    }
+
+    // MARK: Input source
+
+    /// Input codes from the display's DDC capabilities string, cached per display because
+    /// reading it takes about a second. Completion runs on the main thread.
+    func inputSources(_ display: ExternalDisplay, completion: @escaping ([UInt8]) -> Void) {
+        var cache = defaults.dictionary(forKey: inputsKey) as? [String: [Int]] ?? [:]
+        if let cached = cache[display.key], !cached.isEmpty {
+            completion(cached.map { UInt8($0) })
+            return
+        }
+        queue.async {
+            let codes = display.channel.capabilities().map(InputSource.parse) ?? []
+            DispatchQueue.main.async {
+                if !codes.isEmpty {
+                    cache[display.key] = codes.map(Int.init)
+                    self.defaults.set(cache, forKey: self.inputsKey)
+                }
+                completion(codes.isEmpty ? InputSource.fallback : codes)
+            }
+        }
+    }
+
+    /// Reads the current input code. Completion runs on the main thread, with nil on failure.
+    func currentInput(_ display: ExternalDisplay, completion: @escaping (UInt8?) -> Void) {
+        guard isEnabled(display) else { completion(nil); return }
+        queue.async {
+            let result = display.channel.read(.inputSource)
+            DispatchQueue.main.async { completion(result.map { UInt8($0.current & 0xFF) }) }
+        }
+    }
+
+    /// Switches the display to another input. If that input isn't this Mac,
+    /// the display usually stops answering DDC until it's switched back.
+    func setInput(_ display: ExternalDisplay, _ code: UInt8) {
+        guard isEnabled(display) else { return }
+        queue.async { display.channel.write(.inputSource, value: UInt16(code)) }
     }
 
     private func withVolume(_ display: ExternalDisplay, _ body: @escaping () -> Void) {

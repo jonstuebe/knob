@@ -16,12 +16,12 @@ channel the monitor's own buttons use, and shows a macOS-style volume overlay.
   setting (Clear or Tinted).
 - Picks the right monitor, even with two of the same model.
 - Leaves the keys alone for any other audio output, such as built-in speakers or AirPods.
-- Menu bar menu with a volume slider and mute for each monitor, and a switch to turn
-  DDC off for a monitor.
+- Menu bar menu with a volume slider and mute for each monitor, an Input submenu to
+  switch the monitor's video input, and a switch to turn DDC off for a monitor.
 - Small. It doesn't poll the monitors: it talks to one only when you press a key or
   open the menu.
 
-Volume is what it does today. Brightness and input switching are planned.
+Brightness control is planned.
 
 ## Requirements
 
