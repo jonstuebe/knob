@@ -1,13 +1,13 @@
 <p align="center">
-  <img src="Resources/icon-1024.png" width="128" alt="Display Volume icon">
+  <img src="Resources/icon-1024.png" width="128" alt="Knob icon">
 </p>
 
-# Display Volume
+# Knob
 
 Your keyboard's volume keys, for your external monitor's speakers.
 
 When a Mac sends audio over DisplayPort, USB-C or Thunderbolt, macOS can't change
-the volume: the slider is greyed out and the volume keys do nothing. Display Volume
+the volume: the slider is greyed out and the volume keys do nothing. Knob
 fixes that. It sends the volume to the monitor over **DDC/CI**, the same control
 channel the monitor's own buttons use, and shows a macOS-style volume overlay.
 
@@ -18,8 +18,10 @@ channel the monitor's own buttons use, and shows a macOS-style volume overlay.
 - Leaves the keys alone for any other audio output, such as built-in speakers or AirPods.
 - Menu bar menu with a volume slider and mute for each monitor, and a switch to turn
   DDC off for a monitor.
-- Small and does only volume. It doesn't poll the monitors: it talks to one only when
-  you press a key or open the menu.
+- Small. It doesn't poll the monitors: it talks to one only when you press a key or
+  open the menu.
+
+Volume is what it does today. Brightness and input switching are planned.
 
 ## Requirements
 
@@ -33,9 +35,9 @@ DDC doesn't get through DisplayLink adapters or some docks and KVM switches.
 
 ## Install
 
-1. Download `Display-Volume-<version>.zip` from the
-   [latest release](https://github.com/jonstuebe/display-volume/releases/latest).
-2. Unzip it and move **Display Volume** to your Applications folder.
+1. Download `Knob-<version>.zip` from the
+   [latest release](https://github.com/jonstuebe/knob/releases/latest).
+2. Unzip it and move **Knob** to your Applications folder.
 3. Open it. When macOS asks, allow it under **System Settings → Privacy & Security →
    Accessibility**. It needs this to see the volume keys.
 4. Optional: turn on **Launch at Login** in its menu.
@@ -57,12 +59,12 @@ The release is signed with a Developer ID and notarized by Apple.
    VCP `0x62` is speaker volume. Mute sets the volume to 0 and restores it later,
    because many monitors ignore the MCCS mute code (`0x8D`).
 4. **Overlay:** macOS 26 doesn't let other apps show the system volume overlay,
-   so Display Volume draws a copy. It has the same size and position as the system
+   so Knob draws a copy. It has the same size and position as the system
    one and uses `NSGlassEffectView`.
 
 ### Private APIs
 
-DDC on Apple silicon needs private IOKit functions. That means Display Volume can't be
+DDC on Apple silicon needs private IOKit functions. That means Knob can't be
 in the Mac App Store, and a future macOS update could break it. MonitorControl,
 BetterDisplay and m1ddc depend on the same functions.
 
@@ -71,9 +73,9 @@ BetterDisplay and m1ddc depend on the same functions.
 You need Xcode 26 or later (the macOS 26 SDK).
 
 ```sh
-git clone https://github.com/jonstuebe/display-volume.git
-cd display-volume
-./build.sh            # builds "build/Display Volume.app"
+git clone https://github.com/jonstuebe/knob.git
+cd knob
+./build.sh            # builds "build/Knob.app"
 ./build.sh install    # also copies it to ~/Applications and opens it
 ```
 
@@ -89,7 +91,7 @@ ad-hoc signing you'd have to allow it again after each rebuild.
 The app binary also works as a small DDC tool:
 
 ```sh
-B="build/Display Volume.app/Contents/MacOS/DisplayVolume"
+B="build/Knob.app/Contents/MacOS/Knob"
 "$B" list                    # monitors and the audio output; sends nothing to the monitors
 "$B" get 0                   # read the volume (index from list, serial or dispextN)
 "$B" set 0 40                # set the volume
