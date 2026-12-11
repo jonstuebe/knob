@@ -3,7 +3,7 @@ import Foundation
 import IOKit
 import os
 
-let ddcLog = Logger(subsystem: "com.jonstuebe.displayvolume", category: "ddc")
+let ddcLog = Logger(subsystem: "com.jonstuebe.knob", category: "ddc")
 
 /// MCCS VCP feature codes used here.
 enum VCP: UInt8 {

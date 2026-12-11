@@ -101,7 +101,7 @@ B="build/Display Volume.app/Contents/MacOS/DisplayVolume"
 Every DDC read and write is logged:
 
 ```sh
-/usr/bin/log show --last 1h --predicate 'subsystem == "com.jonstuebe.displayvolume"'
+/usr/bin/log show --last 1h --predicate 'subsystem == "com.jonstuebe.knob"'
 ```
 
 ## Using it with other display apps
