@@ -7,7 +7,12 @@ let ddcLog = Logger(subsystem: "com.jonstuebe.knob", category: "ddc")
 
 /// MCCS VCP feature codes used here.
 enum VCP: UInt8 {
+    case brightness = 0x10
+    case inputSource = 0x60
     case volume = 0x62
+
+    /// Names accepted on the command line.
+    static let names: [String: VCP] = ["brightness": .brightness, "input": .inputSource, "volume": .volume]
 }
 
 /// One display's DDC/CI channel, sent as I2C over the DisplayPort AUX channel.

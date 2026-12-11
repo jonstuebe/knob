@@ -2,7 +2,7 @@ import AppKit
 
 /// Command-line mode for testing without the menu bar app.
 ///   Knob list               displays and audio output (no DDC traffic)
-///   Knob get <display>      read the volume over DDC
+///   Knob get <display> [volume|brightness|input]  read a value over DDC (default volume)
 ///   Knob set <display> <n>  set the volume over DDC
 /// <display> is an index from `list`, a serial number or a port name (dispext0).
 enum CLI {
@@ -28,10 +28,12 @@ enum CLI {
             }
             return 0
 
-        case ("get", 2):
+        case ("get", 2), ("get", 3):
             guard let display = pick(args[1], from: displays) else { return fail("No display matches \(args[1]).") }
-            guard let result = display.channel.read(.volume) else { return fail("DDC read failed for \(display.title).") }
-            print("\(display.title): volume \(result.current) of \(result.max)")
+            let name = args.count == 3 ? args[2] : "volume"
+            guard let code = VCP.names[name] else { return fail("Feature must be volume, brightness or input.") }
+            guard let result = display.channel.read(code) else { return fail("DDC read failed for \(display.title).") }
+            print("\(display.title): \(name) \(result.current) of \(result.max)")
             return 0
 
         case ("set", 3):
@@ -42,7 +44,7 @@ enum CLI {
             return 0
 
         default:
-            return fail("Usage: Knob list | get <display> | set <display> <volume>")
+            return fail("Usage: Knob list | get <display> [volume|brightness|input] | set <display> <volume>")
         }
     }
 
