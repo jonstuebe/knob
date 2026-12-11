@@ -90,6 +90,50 @@ final class DDCChannel {
         return nil
     }
 
+    /// "Capabilities Request": 0x83, 0xF3, offset hi, offset lo, checksum. Each reply is
+    /// [0x6E, 0x80 | length, 0xE3, offset hi, offset lo, data…, checksum], where length counts
+    /// the opcode and offset bytes too. A reply with no data ends the string.
+    /// Takes about a second: the string is a few hundred bytes, 32 at a time.
+    func capabilities() -> String? {
+        var result: [UInt8] = []
+        var chunk = 0
+        while result.count < 2048 && chunk < 100 {
+            chunk += 1
+            let offset = UInt16(result.count)
+            var request: [UInt8] = [0x83, 0xF3, UInt8(offset >> 8), UInt8(offset & 0xFF), 0]
+            request[4] = Self.checksum(seed: 0x6E, request[0..<4])
+            var data: [UInt8]?
+            for _ in 1...4 {
+                usleep(10_000)
+                guard IOAVServiceWriteI2C(service, Self.chipAddress, Self.hostAddress, request, UInt32(request.count)) == kIOReturnSuccess else {
+                    usleep(20_000)
+                    continue
+                }
+                usleep(50_000)
+                var reply = [UInt8](repeating: 0, count: 38)
+                guard IOAVServiceReadI2C(service, Self.chipAddress, Self.hostAddress, &reply, UInt32(reply.count)) == kIOReturnSuccess else { continue }
+                let length = Int(reply[1] & 0x7F)
+                guard reply[1] & 0x80 != 0, length >= 3, length <= 35, reply[2] == 0xE3,
+                      UInt16(reply[3]) << 8 | UInt16(reply[4]) == offset,
+                      Self.checksum(seed: 0x50, reply[0..<(2 + length)]) == reply[2 + length] else { continue }
+                data = Array(reply[5..<(2 + length)])
+                break
+            }
+            // Some monitors answer the request past the end with a malformed reply instead of
+            // an empty one, so a failure after some data counts as the end.
+            if data == nil && result.contains(UInt8(ascii: ")")) { break }
+            guard let data else {
+                ddcLog.error("DDC capabilities read FAILED \(self.label, privacy: .public) at offset \(offset)")
+                return nil
+            }
+            if data.isEmpty { break }
+            result += data
+        }
+        let text = String(decoding: result.filter { $0 != 0 }, as: UTF8.self)
+        ddcLog.notice("DDC capabilities \(self.label, privacy: .public): \(text, privacy: .public)")
+        return text
+    }
+
     private static func checksum(seed: UInt8, _ bytes: ArraySlice<UInt8>) -> UInt8 {
         bytes.reduce(seed, ^)
     }

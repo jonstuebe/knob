@@ -6,7 +6,7 @@ import AppKit
 ///   Knob set <display> <n>  set the volume over DDC
 /// <display> is an index from `list`, a serial number or a port name (dispext0).
 enum CLI {
-    static let commands: Set = ["list", "get", "set"]
+    static let commands: Set = ["list", "get", "set", "caps"]
 
     static func run(_ args: [String]) -> Int32 {
         let displays = DisplayFinder.find()
@@ -36,6 +36,12 @@ enum CLI {
             print("\(display.title): \(name) \(result.current) of \(result.max)")
             return 0
 
+        case ("caps", 2):
+            guard let display = pick(args[1], from: displays) else { return fail("No display matches \(args[1]).") }
+            guard let caps = display.channel.capabilities() else { return fail("DDC capabilities read failed for \(display.title).") }
+            print(caps)
+            return 0
+
         case ("set", 3):
             guard let display = pick(args[1], from: displays) else { return fail("No display matches \(args[1]).") }
             guard let value = UInt16(args[2]) else { return fail("Volume must be a number, 0 to the display's maximum (usually 100).") }
@@ -44,7 +50,7 @@ enum CLI {
             return 0
 
         default:
-            return fail("Usage: Knob list | get <display> [volume|brightness|input] | set <display> <volume>")
+            return fail("Usage: Knob list | get <display> [volume|brightness|input] | caps <display> | set <display> <volume>")
         }
     }
 

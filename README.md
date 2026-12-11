@@ -95,6 +95,7 @@ B="build/Knob.app/Contents/MacOS/Knob"
 "$B" list                    # monitors and the audio output; sends nothing to the monitors
 "$B" get 0                   # read the volume (index from list, serial or dispextN)
 "$B" get 0 brightness        # or brightness, or input (the current input code)
+"$B" caps 0                  # the monitor's DDC capabilities string (takes about a second)
 "$B" set 0 40                # set the volume
 "$B" preview-hud 0.5         # show the overlay for 3 seconds
 ```
