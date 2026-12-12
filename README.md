@@ -70,7 +70,8 @@ The release is signed with a Developer ID and notarized by Apple.
 
 ### Private APIs
 
-DDC on Apple silicon needs private IOKit functions. That means Knob can't be
+DDC on Apple silicon needs private IOKit functions, and matching a screen to its monitor
+uses the private `CoreDisplay_DisplayCreateInfoDictionary`. That means Knob can't be
 in the Mac App Store, and a future macOS update could break it. MonitorControl,
 BetterDisplay and m1ddc depend on the same functions.
 
