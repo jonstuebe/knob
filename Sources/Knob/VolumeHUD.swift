@@ -1,6 +1,6 @@
 import AppKit
 
-/// A copy of the macOS 26 volume overlay.
+/// A copy of the macOS 26 volume overlay, also used for brightness with sun icons.
 ///
 /// A third-party app can't show the real one: OSDManager's request reaches
 /// com.apple.SystemBanner but is ignored. So this copies what can be measured
@@ -23,7 +23,21 @@ final class VolumeHUD {
     private var hideWork: DispatchWorkItem?
     private var glassView: NSView?
 
-    func show(fraction: Double, muted: Bool, title: String) {
+    enum Kind {
+        case volume(muted: Bool)
+        case brightness
+
+        var symbols: (low: String, high: String) {
+            switch self {
+            case .volume(let muted): return (muted ? "speaker.slash.fill" : "speaker.fill", "speaker.wave.3.fill")
+            case .brightness: return ("sun.min.fill", "sun.max.fill")
+            }
+        }
+    }
+
+    /// Shows the overlay in the top-right corner of `screen`, or of the screen with the
+    /// active menu bar when nil (where the system volume overlay goes).
+    func show(_ kind: Kind, fraction: Double, title: String, on screen: NSScreen? = nil) {
         let panel = self.panel ?? makePanel()
         self.panel = panel
 
@@ -31,12 +45,16 @@ final class VolumeHUD {
             glass.style = Self.userGlassStyle() // Picks up a change to the setting without a relaunch.
         }
         titleLabel.stringValue = title
-        lowIcon.image = symbol(muted || fraction == 0 ? "speaker.slash.fill" : "speaker.fill")
-        highIcon.image = symbol("speaker.wave.3.fill")
-        bar.fraction = muted ? 0 : fraction
+        var shown = kind
+        if case .volume(let muted) = kind {
+            shown = .volume(muted: muted || fraction == 0) // At 0 the speaker shows as muted, like macOS.
+        }
+        lowIcon.image = symbol(shown.symbols.low)
+        highIcon.image = symbol(shown.symbols.high)
+        if case .volume(true) = kind { bar.fraction = 0 } else { bar.fraction = fraction }
 
-        // Like the system overlay: on the screen with the active menu bar, in its top-right corner.
-        if let screen = Self.activeMenuBarScreen() {
+        // Like the system overlay: in the top-right corner of the screen.
+        if let screen = screen ?? Self.activeMenuBarScreen() {
             let frame = screen.frame
             panel.setFrameOrigin(NSPoint(x: frame.maxX - Self.windowSize.width, y: frame.maxY - Self.windowSize.height))
         }

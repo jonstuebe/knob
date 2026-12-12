@@ -4,10 +4,12 @@ import ApplicationServices
 enum MediaKey: Int {
     case volumeUp = 0 // NX_KEYTYPE_SOUND_UP
     case volumeDown = 1 // NX_KEYTYPE_SOUND_DOWN
+    case brightnessUp = 2 // NX_KEYTYPE_BRIGHTNESS_UP
+    case brightnessDown = 3 // NX_KEYTYPE_BRIGHTNESS_DOWN
     case mute = 7 // NX_KEYTYPE_MUTE
 }
 
-/// Catches the keyboard volume keys with a CGEvent tap. Needs Accessibility permission.
+/// Catches the keyboard volume and brightness keys with a CGEvent tap. Needs Accessibility permission.
 ///
 /// Media keys arrive as NX_SYSDEFINED events (type 14) with subtype 8. data1 holds
 /// the key code in the high 16 bits and the key state in the low 16 bits.

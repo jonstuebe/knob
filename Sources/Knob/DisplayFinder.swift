@@ -1,7 +1,7 @@
 import Foundation
 import IOKit
 
-/// An external display with a DDC channel. Volume state is touched only on the main thread.
+/// An external display with a DDC channel. Volume and brightness state is touched only on the main thread.
 final class ExternalDisplay {
     /// Stable identity: the EDID UUID (also the prefix of the display's CoreAudio device UID).
     let key: String
@@ -17,6 +17,9 @@ final class ExternalDisplay {
     /// Volume to restore on unmute. Not nil means muted (volume set to 0).
     var savedVolume: Int?
     var isMuted: Bool { savedVolume != nil }
+
+    var brightness: Int?
+    var maxBrightness = 100
 
     var title: String { serial.map { "\(name) · \($0)" } ?? name }
 

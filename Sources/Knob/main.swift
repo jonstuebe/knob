@@ -2,11 +2,12 @@ import AppKit
 
 /// Command-line mode for testing without the menu bar app.
 ///   Knob list               displays and audio output (no DDC traffic)
+///   Knob screens            which display each screen is, for the brightness keys (no DDC traffic)
 ///   Knob get <display> [volume|brightness|input]  read a value over DDC (default volume)
 ///   Knob set <display> <n>  set the volume over DDC
 /// <display> is an index from `list`, a serial number or a port name (dispext0).
 enum CLI {
-    static let commands: Set = ["list", "get", "set", "caps"]
+    static let commands: Set = ["list", "screens", "get", "set", "caps"]
 
     static func run(_ args: [String]) -> Int32 {
         let displays = DisplayFinder.find()
@@ -25,6 +26,14 @@ enum CLI {
                   display audio: \(output.isDisplayAudio), macOS can set its volume: \(output.hasVolumeControl)
                   plays through: \(match?.title ?? "-")
                 """)
+            }
+            return 0
+
+        case ("screens", 1):
+            for screen in NSScreen.screens {
+                let port = ScreenMatcher.port(of: screen)
+                let display = displays.first { $0.port == port }
+                print("\(screen.localizedName)  \(screen.frame)  →  \(port ?? "-")  \(display?.title ?? "-")")
             }
             return 0
 
@@ -50,7 +59,7 @@ enum CLI {
             return 0
 
         default:
-            return fail("Usage: Knob list | get <display> [volume|brightness|input] | caps <display> | set <display> <volume>")
+            return fail("Usage: Knob list | screens | get <display> [volume|brightness|input] | caps <display> | set <display> <volume>")
         }
     }
 
@@ -74,11 +83,13 @@ if let command = arguments.first, CLI.commands.contains(command) {
 
 let app = NSApplication.shared
 
-// Developer aid: `Knob preview-hud [fraction]` shows the overlay for 3 s.
+// Developer aid: `Knob preview-hud [fraction] [brightness]` shows the overlay for 3 s.
 if arguments.first == "preview-hud" {
     app.setActivationPolicy(.accessory)
     let hud = VolumeHUD()
-    hud.show(fraction: arguments.count > 1 ? Double(arguments[1]) ?? 0.4 : 0.4, muted: false, title: "External Display")
+    let fraction = arguments.count > 1 ? Double(arguments[1]) ?? 0.4 : 0.4
+    let kind: VolumeHUD.Kind = arguments.count > 2 && arguments[2] == "brightness" ? .brightness : .volume(muted: false)
+    hud.show(kind, fraction: fraction, title: "External Display")
     RunLoop.main.run(until: Date().addingTimeInterval(3))
     exit(0)
 }

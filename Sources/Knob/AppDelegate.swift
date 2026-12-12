@@ -7,6 +7,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let hud = VolumeHUD()
     private var statusItem: NSStatusItem!
     private var keyTap: MediaKeyTap!
+    /// Keyed by display and VCP code, like the controller's writes.
     private var sliders: [String: NSSlider] = [:]
     private var inputMenus: [InputMenu] = []
     private var permissionTimer: Timer?
@@ -17,6 +18,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         set { UserDefaults.standard.set(!newValue, forKey: "keysDisabled") }
     }
 
+    private var brightnessKeysEnabled: Bool {
+        get { !UserDefaults.standard.bool(forKey: "brightnessKeysDisabled") }
+        set { UserDefaults.standard.set(!newValue, forKey: "brightnessKeysDisabled") }
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         statusItem.button?.image = MenuBarIcon.dial.image()
@@ -24,7 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.delegate = self
         statusItem.menu = menu
 
-        controller.onChange = { [weak self] display in self?.syncSlider(display) }
+        controller.onChange = { [weak self] display in self?.syncSliders(display) }
         controller.rescan()
 
         keyTap = MediaKeyTap { [weak self] key, isDown, isRepeat, flags in
@@ -38,9 +44,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                                           object: nil, queue: .main) { [weak self] _ in self?.scheduleRescan() }
     }
 
-    // MARK: Volume keys
+    // MARK: Volume and brightness keys
 
     private func handleKey(_ key: MediaKey, isDown: Bool, isRepeat: Bool, flags: NSEvent.ModifierFlags) -> Bool {
+        if key == .brightnessUp || key == .brightnessDown {
+            return handleBrightnessKey(up: key == .brightnessUp, isDown: isDown, flags: flags)
+        }
         guard keysEnabled else { return false }
         let targets = keyTargets()
         guard !targets.isEmpty else { return false } // Not display audio: let macOS handle it.
@@ -53,7 +62,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 controller.step(display, up: key == .volumeUp, fine: fine) { [weak self] in self?.showHUD(display) }
             case .mute:
                 if !isRepeat { controller.toggleMute(display) { [weak self] in self?.showHUD(display) } }
+            case .brightnessUp, .brightnessDown:
+                break // Handled above.
             }
+        }
+        return true
+    }
+
+    /// Brightness keys change the external display under the pointer. On the built-in screen,
+    /// or a display with DDC turned off, the key goes to macOS as usual.
+    private func handleBrightnessKey(up: Bool, isDown: Bool, flags: NSEvent.ModifierFlags) -> Bool {
+        guard brightnessKeysEnabled,
+              let screen = ScreenMatcher.screenUnderPointer(),
+              let port = ScreenMatcher.port(of: screen),
+              let display = controller.displays.first(where: { $0.port == port }),
+              controller.isEnabled(display) else { return false }
+        guard isDown else { return true } // Consume the key-up too.
+
+        let fine = flags.contains(.shift) && flags.contains(.option)
+        controller.stepBrightness(display, up: up, fine: fine) { [weak self] in
+            let fraction = Double(display.brightness ?? 0) / Double(display.maxBrightness)
+            self?.hud.show(.brightness, fraction: fraction, title: display.name, on: screen)
         }
         return true
     }
@@ -75,7 +104,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func showHUD(_ display: ExternalDisplay) {
         let fraction = Double(display.volume ?? 0) / Double(display.maxVolume)
-        hud.show(fraction: fraction, muted: display.isMuted, title: display.name)
+        hud.show(.volume(muted: display.isMuted), fraction: fraction, title: display.name)
     }
 
     private func startKeyTapWhenTrusted(prompt: Bool) {
@@ -119,7 +148,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             menu.addItem(.sectionHeader(title: display.title + (isPlaying ? "  (audio output)" : "")))
 
             if controller.isEnabled(display) {
-                menu.addItem(sliderItem(for: display))
+                menu.addItem(sliderItem(for: display, .volume))
+                menu.addItem(sliderItem(for: display, .brightness))
 
                 let mute = NSMenuItem(title: "Mute", action: #selector(toggleMute(_:)), keyEquivalent: "")
                 mute.target = self
@@ -133,8 +163,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 input.submenu = inputs.menu
                 menu.addItem(input)
 
-                // Read the volume again in case it was changed on the monitor's own menu.
+                // Read again in case they were changed on the monitor's own menu.
                 controller.refresh(display)
+                controller.refreshBrightness(display)
             }
 
             let ddc = NSMenuItem(title: "Control over DDC", action: #selector(toggleDDC(_:)), keyEquivalent: "")
@@ -149,6 +180,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         keys.target = self
         keys.state = keysEnabled ? .on : .off
         menu.addItem(keys)
+
+        let brightnessKeys = NSMenuItem(title: "Brightness Keys Control Display Under Pointer",
+                                        action: #selector(toggleBrightnessKeys), keyEquivalent: "")
+        brightnessKeys.target = self
+        brightnessKeys.state = brightnessKeysEnabled ? .on : .off
+        menu.addItem(brightnessKeys)
 
         if !keyTap.isRunning {
             let grant = NSMenuItem(title: "Allow Accessibility Access…", action: #selector(openAccessibility), keyEquivalent: "")
@@ -170,33 +207,44 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(NSMenuItem(title: "Quit Knob", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
     }
 
-    private func sliderItem(for display: ExternalDisplay) -> NSMenuItem {
+    /// The current value and maximum a slider shows, nil until the first read finishes.
+    private func sliderValue(_ display: ExternalDisplay, _ code: VCP) -> (value: Int?, max: Int) {
+        code == .brightness ? (display.brightness, display.maxBrightness) : (display.volume, display.maxVolume)
+    }
+
+    private func sliderItem(for display: ExternalDisplay, _ code: VCP) -> NSMenuItem {
         let view = NSView(frame: NSRect(x: 0, y: 0, width: 260, height: 28))
         let icon = NSImageView(frame: NSRect(x: 16, y: 6, width: 16, height: 16))
-        icon.image = NSImage(systemSymbolName: "speaker.fill", accessibilityDescription: nil)
+        icon.image = NSImage(systemSymbolName: code == .brightness ? "sun.max.fill" : "speaker.fill",
+                             accessibilityDescription: code == .brightness ? "Brightness" : "Volume")
         icon.contentTintColor = .secondaryLabelColor
 
-        let slider = NSSlider(value: Double(display.volume ?? 0), minValue: 0, maxValue: Double(display.maxVolume),
+        let (value, max) = sliderValue(display, code)
+        let slider = NSSlider(value: Double(value ?? 0), minValue: 0, maxValue: Double(max),
                               target: self, action: #selector(sliderMoved(_:)))
         slider.frame = NSRect(x: 38, y: 4, width: 206, height: 20)
         slider.isContinuous = true
-        slider.isEnabled = display.volume != nil // Turned on once the first read finishes.
+        slider.isEnabled = value != nil // Turned on once the first read finishes.
         slider.identifier = NSUserInterfaceItemIdentifier(display.key)
+        slider.tag = Int(code.rawValue)
 
         view.addSubview(icon)
         view.addSubview(slider)
-        sliders[display.key] = slider
+        sliders["\(display.key)/\(code.rawValue)"] = slider
 
         let item = NSMenuItem()
         item.view = view
         return item
     }
 
-    private func syncSlider(_ display: ExternalDisplay) {
-        guard let slider = sliders[display.key], let volume = display.volume else { return }
-        slider.maxValue = Double(display.maxVolume)
-        slider.isEnabled = true
-        if abs(slider.doubleValue - Double(volume)) >= 1 { slider.doubleValue = Double(volume) }
+    private func syncSliders(_ display: ExternalDisplay) {
+        for code in [VCP.volume, .brightness] {
+            let (value, max) = sliderValue(display, code)
+            guard let slider = sliders["\(display.key)/\(code.rawValue)"], let value else { continue }
+            slider.maxValue = Double(max)
+            slider.isEnabled = true
+            if abs(slider.doubleValue - Double(value)) >= 1 { slider.doubleValue = Double(value) }
+        }
     }
 
     private func display(forKey key: String?) -> ExternalDisplay? {
@@ -205,7 +253,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func sliderMoved(_ slider: NSSlider) {
         guard let display = display(forKey: slider.identifier?.rawValue) else { return }
-        controller.setVolume(display, Int(slider.doubleValue.rounded()))
+        let value = Int(slider.doubleValue.rounded())
+        if slider.tag == Int(VCP.brightness.rawValue) {
+            controller.setBrightness(display, value)
+        } else {
+            controller.setVolume(display, value)
+        }
     }
 
     @objc private func toggleMute(_ item: NSMenuItem) {
@@ -219,6 +272,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func toggleKeys() { keysEnabled.toggle() }
+
+    @objc private func toggleBrightnessKeys() { brightnessKeysEnabled.toggle() }
 
     @objc private func rescanNow() { controller.rescan() }
 

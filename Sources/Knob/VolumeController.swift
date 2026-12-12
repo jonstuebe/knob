@@ -1,6 +1,6 @@
 import Foundation
 
-/// Display volume state and DDC traffic. Call from the main thread only.
+/// Display volume and brightness state and DDC traffic. Call from the main thread only.
 /// All I2C runs on one serial queue. Writes are coalesced, so a fast slider drag
 /// sends only the newest value.
 final class VolumeController {
@@ -10,6 +10,7 @@ final class VolumeController {
 
     private let queue = DispatchQueue(label: "com.jonstuebe.knob.ddc", qos: .userInitiated)
     private let lock = NSLock()
+    /// Keyed by display and VCP code, e.g. "<EDID UUID>/16".
     private var pendingWrites: [String: UInt16] = [:]
     private var readsInFlight: [String: [(Bool) -> Void]] = [:]
 
@@ -38,32 +39,54 @@ final class VolumeController {
         defaults.set(Array(disabled).sorted(), forKey: disabledKey)
     }
 
-    /// Forget cached volumes, e.g. after wake or a change on the monitor's own menu.
+    /// Forget cached values, e.g. after wake or a change on the monitor's own menu.
     func invalidate() {
-        for display in displays { display.volume = nil }
+        for display in displays {
+            display.volume = nil
+            display.brightness = nil
+        }
     }
 
     // MARK: DDC
 
     /// Reads the current volume from the display. Completion runs on the main thread.
     func refresh(_ display: ExternalDisplay, completion: ((Bool) -> Void)? = nil) {
+        read(display, .volume, completion: completion)
+    }
+
+    /// Reads the current brightness from the display. Completion runs on the main thread.
+    func refreshBrightness(_ display: ExternalDisplay, completion: ((Bool) -> Void)? = nil) {
+        read(display, .brightness, completion: completion)
+    }
+
+    /// One read at a time per display and code; callers that ask meanwhile share its result.
+    private func read(_ display: ExternalDisplay, _ code: VCP, completion: ((Bool) -> Void)?) {
         guard isEnabled(display) else { completion?(false); return }
-        if readsInFlight[display.key] != nil {
-            if let completion { readsInFlight[display.key]?.append(completion) }
+        let key = "\(display.key)/\(code.rawValue)"
+        if readsInFlight[key] != nil {
+            if let completion { readsInFlight[key]?.append(completion) }
             return
         }
-        readsInFlight[display.key] = completion.map { [$0] } ?? []
+        readsInFlight[key] = completion.map { [$0] } ?? []
         queue.async {
-            let result = display.channel.read(.volume)
+            let result = display.channel.read(code)
             DispatchQueue.main.async {
                 if let result {
-                    display.maxVolume = max(Int(result.max), 1)
-                    display.volume = Int(result.current)
-                    // Turned up on the monitor itself: no longer muted.
-                    if result.current > 0 { display.savedVolume = nil }
+                    switch code {
+                    case .volume:
+                        display.maxVolume = max(Int(result.max), 1)
+                        display.volume = Int(result.current)
+                        // Turned up on the monitor itself: no longer muted.
+                        if result.current > 0 { display.savedVolume = nil }
+                    case .brightness:
+                        display.maxBrightness = max(Int(result.max), 1)
+                        display.brightness = Int(result.current)
+                    case .inputSource:
+                        break
+                    }
                     self.onChange?(display)
                 }
-                let waiting = self.readsInFlight.removeValue(forKey: display.key) ?? []
+                let waiting = self.readsInFlight.removeValue(forKey: key) ?? []
                 waiting.forEach { $0(result != nil) }
             }
         }
@@ -107,6 +130,29 @@ final class VolumeController {
             }
             completion?()
         }
+    }
+
+    // MARK: Brightness
+
+    func setBrightness(_ display: ExternalDisplay, _ value: Int) {
+        guard isEnabled(display) else { return }
+        let clamped = min(max(value, 0), display.maxBrightness)
+        display.brightness = clamped
+        onChange?(display)
+        write(display, .brightness, UInt16(clamped))
+    }
+
+    /// One brightness-key step: 1/16 of the range, or 1/64 with Shift-Option (like macOS).
+    func stepBrightness(_ display: ExternalDisplay, up: Bool, fine: Bool, completion: @escaping () -> Void) {
+        guard isEnabled(display) else { return }
+        let body = {
+            let size = Double(display.maxBrightness) / (fine ? 64 : 16)
+            let next = Int((Double(display.brightness ?? 0) + (up ? size : -size)).rounded())
+            self.setBrightness(display, next)
+            completion()
+        }
+        if display.brightness != nil { body(); return }
+        refreshBrightness(display) { ok in if ok { body() } }
     }
 
     // MARK: Input source
@@ -156,10 +202,16 @@ final class VolumeController {
     private func apply(_ display: ExternalDisplay, _ value: Int) {
         display.volume = value
         onChange?(display)
-        lock.withLock { pendingWrites[display.key] = UInt16(value) }
+        write(display, .volume, UInt16(value))
+    }
+
+    /// Coalesced: if several writes queue up before the first runs, only the newest is sent.
+    private func write(_ display: ExternalDisplay, _ code: VCP, _ value: UInt16) {
+        let key = "\(display.key)/\(code.rawValue)"
+        lock.withLock { pendingWrites[key] = value }
         queue.async {
-            guard let value = self.lock.withLock({ self.pendingWrites.removeValue(forKey: display.key) }) else { return }
-            display.channel.write(.volume, value: value)
+            guard let value = self.lock.withLock({ self.pendingWrites.removeValue(forKey: key) }) else { return }
+            display.channel.write(code, value: value)
         }
     }
 }
